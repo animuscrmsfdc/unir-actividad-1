@@ -51,7 +51,7 @@ python -m venv .venv   # crear el entorno (lo hace el humano)
 
 | Fichero            | Contenido                                                                                   |
 | ------------------ | ------------------------------------------------------------------------------------------- |
-| `requirements.txt` | `fastapi`, `uvicorn[standard]`, `pydantic`, `email-validator`, `pytest`, `httpx`, `mypy` (sin versiones fijadas) |
+| `requirements.txt` | `fastapi`, `uvicorn[standard]`, `pydantic`, `email-validator`, `pytest`, `httpx2`, `mypy` (sin versiones fijadas) |
 
 No se añade ninguna dependencia que la spec no necesite. Si hace falta una nueva, se instala en
 `.venv` y se añade a `requirements.txt` en el mismo cambio.
