@@ -5,7 +5,7 @@ Employee directory and labor contracts REST API built with FastAPI, as an exerci
 `empleados.json` (validated and loaded on startup, saved atomically after every write). There is no
 authentication and no database.
 
-Repository: _to be provided_
+Repository: https://github.com/animuscrmsfdc/unir-actividad-1
 
 ## Endpoints
 

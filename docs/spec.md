@@ -1,7 +1,7 @@
 # SPEC — API de empleados y contratos laborales
 
 **Versión:** 1.4.4
-**Estado:** Borrador
+**Estado:** Aprobada
 **Última actualización:** 2026-12-05
 
 ## 1. Objetivo
