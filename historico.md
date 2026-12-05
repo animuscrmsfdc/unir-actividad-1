@@ -21,7 +21,7 @@ El trabajo tuvo cuatro ciclos:
 3. **Ciclo de mantenimiento:** eliminación del warning de `httpx` (PR #2) e ignorado de `empleados.json` (PR #3).
 4. **Ciclo de cobertura de enums:** tests que faltaban al comparar la petición del cliente con la suite. Rama `test/cobertura-enums`.
 
-**Resultado:** 127 criterios de aceptación (CA-01 a CA-127) verificados por 135 tests (8 casos añadidos en el ciclo 4 sin criterios nuevos) y 18 tareas (T-01 a T-18).
+**Resultado:** 128 criterios de aceptación (CA-01 a CA-128) verificados por 135 tests (8 casos añadidos en el ciclo 4) y 18 tareas (T-01 a T-18).
 
 ---
 
@@ -127,16 +127,19 @@ El informe del qa-tester sobre la app v1.3 detectó que `empleados.json` se leí
 
 ## 🧪 Ciclo 4: cobertura de enums
 
-Al comparar `docs/peticion_cliente.md` con los 127 tests, todos los requisitos tenían prueba, pero tres valores de enum nunca se ejercitaban. La spec no cambia: son tests de comportamiento ya especificado (CA-01, CA-38 y CA-45).
+Al comparar `docs/peticion_cliente.md` con los 127 tests existentes antes de este ciclo, todos los requisitos tenían prueba, pero tres valores de enum nunca se ejercitaban. Los tests de cada valor (CA-01 y CA-38) cubren comportamiento ya especificado. El rechazo de `prácticas` con tilde no tenía criterio propio, así que el humano fijó la regla y entró por la spec (v1.4.4, CA-128). El código no cambia.
 
 | Paso | Agente | Resultado |
 | --- | --- | --- |
 | 1 | 🧪 tester | 3 tests nuevos (8 casos con la parametrización): 135 passed. No toca `app/` ni `docs/` |
+| 2 | 🔍 qa-tester | OK con warnings. La regla de la tilde no tiene criterio en la spec y la etiqueta `# CA-45` no le corresponde |
+| 3 | 📐 arquitecto | Spec v1.4.4: CA-128 (`prácticas` con tilde devuelve 422 y no crea contrato), nota del enum y duda cerrada como decisión firme. CA-128 en T-01 |
+| 4 | 🧪 tester | Test de la tilde etiquetado `# CA-128`, con el escenario literal: contrato 1 previo y la lista sigue con solo ese contrato. 135 passed |
 
 - **Cargo (CA-01):** `test_alta_empleado_cada_cargo` da de alta un empleado con `desarrollador`, `analista`, `manager` y `soporte`. Antes `soporte` solo aparecía en un cuerpo de PUT.
 - **Tipo de contrato (CA-38):** `test_alta_contrato_cada_tipo` cubre `indefinido`, `temporal` y `practicas`. `practicas` no se probaba nunca.
-- **Tilde (CA-45):** `test_alta_contrato_tipo_practicas_con_tilde_422` fija que `prácticas` (como dice el PDF) devuelve 422, porque la spec acepta solo `practicas`.
-- **Sin criterios nuevos:** `tareas.md` sigue en 18 tareas y CA-01 a CA-127.
+- **Tilde (CA-128):** `test_alta_contrato_tipo_practicas_con_tilde_422` fija que `prácticas` (como dice el PDF) devuelve 422 y no altera los contratos del empleado. La spec acepta solo `practicas` y no normaliza variantes.
+- **Un criterio nuevo:** CA-128, asociado a T-01. `tareas.md` sigue en 18 tareas y cubre CA-01 a CA-128.
 
 ---
 
@@ -149,12 +152,12 @@ Success: no issues found in 7 source files
 
 | Métrica | Valor |
 | --- | --- |
-| Criterios de aceptación | 127 (CA-01 a CA-127) |
+| Criterios de aceptación | 128 (CA-01 a CA-128) |
 | Tareas | 18 (T-01 a T-18) |
 | Tests | 135 |
 | Warnings de pytest | 0 |
 | Endpoints | 7 |
-| Versiones de la spec | 1.0, 1.1, 1.2, 1.3, 1.4, 1.4.1, 1.4.2, 1.4.3 |
+| Versiones de la spec | 1.0, 1.1, 1.2, 1.3, 1.4, 1.4.1, 1.4.2, 1.4.3, 1.4.4 |
 | Errores de mypy | 0 |
 | PRs mergeadas | 3 |
 
