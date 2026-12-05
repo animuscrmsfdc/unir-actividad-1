@@ -1,10 +1,18 @@
+import copy
 import json
+import logging
 import os
+import re
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app import storage
+from app.main import app
 
 ERROR_404 = {"detail": "Empleado no encontrado"}
 ERROR_409 = {"detail": "Ya existe un empleado con ese email"}
@@ -381,7 +389,7 @@ def test_recarga_con_fichero_inexistente(client, ruta_json):
 def test_recarga_con_fichero_corrupto(client, ruta_json):
     crear_empleado(client)
     ruta_json.write_text("{{no json", encoding="utf-8")
-    with pytest.raises(Exception):
+    with pytest.raises(storage.ErrorDatos):
         storage.recargar()
     assert ruta_json.read_text(encoding="utf-8") == "{{no json"
 
@@ -492,3 +500,491 @@ def test_fallo_de_guardado_revierte_estado(client, ruta_json, monkeypatch):
     segundo = client.post("/empleados", json=datos_empleado())
     assert segundo.status_code == 201
     assert segundo.json()["id"] == 1
+
+
+BASE = {
+    "empleados": [
+        {"id": 1, "nombre": "Ana Ruiz", "email": "ana@empresa.com", "cargo": "desarrollador", "activo": True}
+    ],
+    "contratos": [
+        {
+            "id_contrato": 1,
+            "id_empleado": 1,
+            "fecha_inicio": "2024-01-01",
+            "fecha_fin": "2024-12-31",
+            "salario_anual": 30000.0,
+            "tipo": "temporal",
+        }
+    ],
+    "siguiente_id_empleado": 2,
+    "siguiente_id_contrato": 2,
+}
+
+
+def base(**cambios):
+    datos = copy.deepcopy(BASE)
+    datos.update(cambios)
+    return datos
+
+
+def base_con(cambio):
+    datos = copy.deepcopy(BASE)
+    cambio(datos)
+    return datos
+
+
+def empleado_extra(id_empleado, email):
+    return {"id": id_empleado, "nombre": "Luis Gil", "email": email, "cargo": "analista", "activo": True}
+
+
+def sin_clave(datos):
+    del datos["contratos"]
+
+
+def con_version(datos):
+    datos["version"] = 1
+
+
+def con_id_texto(datos):
+    datos["empleados"][0]["id"] = "1"
+
+
+def con_id_cero(datos):
+    datos["empleados"][0]["id"] = 0
+    datos["contratos"][0]["id_empleado"] = 0
+
+
+def con_activo_uno(datos):
+    datos["empleados"][0]["activo"] = 1
+
+
+def con_cargo_invalido(datos):
+    datos["empleados"][0]["cargo"] = "director"
+
+
+def con_tipo_invalido(datos):
+    datos["contratos"][0]["tipo"] = "becario"
+
+
+def con_nombre_corto(datos):
+    datos["empleados"][0]["nombre"] = "A"
+
+
+def con_email_invalido(datos):
+    datos["empleados"][0]["email"] = "no-es-un-email"
+
+
+def con_campo_desconocido(datos):
+    datos["empleados"][0]["telefono"] = "600"
+
+
+def con_ids_repetidos(datos):
+    datos["empleados"].append(empleado_extra(1, "luis@empresa.com"))
+
+
+def con_emails_repetidos(datos):
+    datos["empleados"].append(empleado_extra(2, "ANA@empresa.com"))
+    datos["siguiente_id_empleado"] = 3
+
+
+def con_contratos_repetidos(datos):
+    datos["contratos"].append(dict(datos["contratos"][0]))
+
+
+def con_empleado_inexistente(datos):
+    datos["contratos"][0]["id_empleado"] = 99
+
+
+def con_contador_empleado_igual(datos):
+    datos["siguiente_id_empleado"] = 1
+
+
+def con_contador_contrato_igual(datos):
+    datos["siguiente_id_contrato"] = 1
+
+
+def con_fechas_invertidas(datos):
+    datos["contratos"][0]["fecha_inicio"] = "2024-06-01"
+    datos["contratos"][0]["fecha_fin"] = "2024-05-31"
+
+
+def con_salario_cero(datos):
+    datos["contratos"][0]["salario_anual"] = 0
+
+
+def con_salario_texto(datos):
+    datos["contratos"][0]["salario_anual"] = "30000"
+
+
+def con_fecha_no_iso(datos):
+    datos["contratos"][0]["fecha_inicio"] = "01/01/2024"
+
+
+def con_contadores_cero(datos):
+    datos["siguiente_id_empleado"] = 0
+    datos["contratos"] = []
+    datos["empleados"] = []
+
+
+CASOS_FICHERO_INVALIDO = [
+    pytest.param("[]", id="CA-77"),
+    pytest.param(json.dumps(base_con(sin_clave)), id="CA-78"),
+    pytest.param(json.dumps(base_con(con_version)), id="CA-79"),
+    pytest.param(json.dumps(base_con(con_id_texto)), id="CA-80"),
+    pytest.param(json.dumps(base_con(con_id_cero)), id="CA-81"),
+    pytest.param(json.dumps(base_con(con_activo_uno)), id="CA-82"),
+    pytest.param(json.dumps(base_con(con_cargo_invalido)), id="CA-83"),
+    pytest.param(json.dumps(base_con(con_tipo_invalido)), id="CA-84"),
+    pytest.param(json.dumps(base_con(con_nombre_corto)), id="CA-85"),
+    pytest.param(json.dumps(base_con(con_email_invalido)), id="CA-86"),
+    pytest.param(json.dumps(base_con(con_campo_desconocido)), id="CA-87"),
+    pytest.param(json.dumps(base_con(con_ids_repetidos)), id="CA-88"),
+    pytest.param(json.dumps(base_con(con_emails_repetidos)), id="CA-89"),
+    pytest.param(json.dumps(base_con(con_contratos_repetidos)), id="CA-90"),
+    pytest.param(json.dumps(base_con(con_empleado_inexistente)), id="CA-91"),
+    pytest.param(json.dumps(base_con(con_contador_empleado_igual)), id="CA-92"),
+    pytest.param(json.dumps(base_con(con_contador_contrato_igual)), id="CA-93"),
+    pytest.param(json.dumps(base_con(con_fechas_invertidas)), id="CA-94"),
+    pytest.param(json.dumps(base_con(con_salario_cero)), id="CA-95"),
+    pytest.param(json.dumps(base_con(con_salario_texto)), id="CA-96"),
+    pytest.param(json.dumps(base_con(con_fecha_no_iso)), id="CA-97"),
+    pytest.param("", id="CA-98"),
+    pytest.param(
+        '{"empleados":[],"contratos":[],"siguiente_id_empleado":0,"siguiente_id_contrato":1}',
+        id="CA-99",
+    ),
+]
+
+
+# CA-76
+def test_carga_acepta_ids_con_huecos(client, ruta_json):
+    datos = base(
+        empleados=[
+            BASE["empleados"][0],
+            empleado_extra(3, "luis@empresa.com"),
+        ],
+        siguiente_id_empleado=4,
+    )
+    datos["contratos"][0]["id_empleado"] = 3
+    ruta_json.write_text(json.dumps(datos), encoding="utf-8")
+    storage.recargar()
+    detalle = client.get("/empleados/3")
+    assert detalle.status_code == 200
+    assert detalle.json()["email"] == "luis@empresa.com"
+    contratos = client.get("/empleados/3/contratos")
+    assert contratos.status_code == 200
+    assert [c["id_contrato"] for c in contratos.json()] == [1]
+    alta = client.post("/empleados", json=datos_empleado(email="eva@empresa.com"))
+    assert alta.status_code == 201
+    assert alta.json()["id"] == 4
+
+
+# CA-77 a CA-99
+@pytest.mark.parametrize("contenido", CASOS_FICHERO_INVALIDO)
+def test_carga_fichero_invalido_lanza_error_datos(client, ruta_json, contenido):
+    ruta_json.write_text(contenido, encoding="utf-8")
+    anterior = ruta_json.read_bytes()
+    with pytest.raises(storage.ErrorDatos):
+        storage.recargar()
+    assert ruta_json.read_bytes() == anterior
+
+
+# CA-100
+def test_recargar_fallida_conserva_datos(client, ruta_json):
+    crear_empleado(client)
+    ruta_json.write_text("{{no json", encoding="utf-8")
+    with pytest.raises(storage.ErrorDatos):
+        storage.recargar()
+    respuesta = client.get("/empleados")
+    assert respuesta.status_code == 200
+    assert [e["id"] for e in respuesta.json()] == [1]
+    assert respuesta.json()[0]["email"] == "ana@empresa.com"
+
+
+# CA-101
+def test_configurar_fallida_conserva_ruta_y_datos(client, tmp_path):
+    crear_empleado(client)
+    ruta_b = tmp_path / "b.json"
+    ruta_b.write_text("{{no json", encoding="utf-8")
+    with pytest.raises(storage.ErrorDatos):
+        storage.configurar(str(ruta_b))
+    respuesta = client.get("/empleados")
+    assert respuesta.status_code == 200
+    assert [e["email"] for e in respuesta.json()] == ["ana@empresa.com"]
+
+
+# CA-102
+def test_configurar_fallida_las_escrituras_van_a_la_ruta_anterior(client, ruta_json, tmp_path):
+    crear_empleado(client)
+    ruta_b = tmp_path / "b.json"
+    ruta_b.write_text("{{no json", encoding="utf-8")
+    with pytest.raises(storage.ErrorDatos):
+        storage.configurar(str(ruta_b))
+    alta = client.post("/empleados", json=datos_empleado(email="luis@empresa.com"))
+    assert alta.status_code == 201
+    assert len(leer_fichero(ruta_json)["empleados"]) == 2
+    assert ruta_b.read_text(encoding="utf-8") == "{{no json"
+
+
+# CA-103
+def test_configurar_ruta_inexistente_deja_sin_datos(client, tmp_path):
+    crear_empleado(client)
+    storage.configurar(str(tmp_path / "c.json"))
+    respuesta = client.get("/empleados")
+    assert respuesta.status_code == 200
+    assert respuesta.json() == []
+
+
+def fallo_oserror(*args, **kwargs):
+    raise OSError("disco lleno")
+
+
+# CA-104
+def test_guardado_hace_fsync_antes_de_replace(client, monkeypatch):
+    llamadas = []
+    fsync_real = os.fsync
+    replace_real = os.replace
+
+    def fsync_espia(descriptor):
+        llamadas.append(("fsync", descriptor))
+        return fsync_real(descriptor)
+
+    def replace_espia(origen, destino):
+        llamadas.append(("replace", origen))
+        return replace_real(origen, destino)
+
+    monkeypatch.setattr(os, "fsync", fsync_espia)
+    monkeypatch.setattr(os, "replace", replace_espia)
+    respuesta = client.post("/empleados", json=datos_empleado())
+    assert respuesta.status_code == 201
+    nombres = [nombre for nombre, _ in llamadas]
+    assert "fsync" in nombres
+    assert "replace" in nombres
+    assert nombres.index("fsync") < nombres.index("replace")
+    assert isinstance(llamadas[nombres.index("fsync")][1], int)
+
+
+# CA-105
+def test_fallo_de_fsync_devuelve_500_generico(client, monkeypatch):
+    monkeypatch.setattr(os, "fsync", fallo_oserror)
+    respuesta = client.post("/empleados", json=datos_empleado())
+    assert respuesta.status_code == 500
+    assert respuesta.json() == {"detail": "Error interno del servidor"}
+    assert "disco lleno" not in respuesta.text
+
+
+# CA-106
+def test_fallo_de_fsync_revierte_estado(client, ruta_json, monkeypatch):
+    monkeypatch.setattr(os, "fsync", fallo_oserror)
+    primero = client.post("/empleados", json=datos_empleado())
+    assert primero.status_code == 500
+    assert primero.json() == {"detail": "Error interno del servidor"}
+    monkeypatch.undo()
+    listado = client.get("/empleados")
+    assert listado.status_code == 200
+    assert listado.json() == []
+    assert leer_fichero(ruta_json)["empleados"] == []
+    segundo = client.post("/empleados", json=datos_empleado())
+    assert segundo.status_code == 201
+    assert segundo.json()["id"] == 1
+
+
+# CA-107
+def test_fallo_de_fsync_no_deja_temporales(client, ruta_json, monkeypatch):
+    monkeypatch.setattr(os, "fsync", fallo_oserror)
+    respuesta = client.post("/empleados", json=datos_empleado())
+    assert respuesta.status_code == 500
+    assert respuesta.json() == {"detail": "Error interno del servidor"}
+    assert os.listdir(ruta_json.parent) == ["empleados.json"]
+
+
+# CA-108
+def test_importar_app_no_lee_el_fichero(tmp_path):
+    corrupto = tmp_path / "corrupto.json"
+    corrupto.write_text("{{no json", encoding="utf-8")
+    raiz = Path(__file__).resolve().parent.parent
+    entorno = {**os.environ, "EMPLEADOS_JSON": str(corrupto)}
+    resultado = subprocess.run(
+        [sys.executable, "-I", "-c", "import sys; sys.path.insert(0, ''); import app.main"],
+        cwd=raiz,
+        env=entorno,
+        capture_output=True,
+        text=True,
+    )
+    assert resultado.returncode == 0, resultado.stderr
+    assert corrupto.read_text(encoding="utf-8") == "{{no json"
+
+
+# CA-109
+def test_arranque_con_fichero_invalido_falla(ruta_json):
+    ruta_json.write_text("{{no json", encoding="utf-8")
+    with pytest.raises(storage.ErrorDatos):
+        with TestClient(app):
+            pass
+    assert ruta_json.read_text(encoding="utf-8") == "{{no json"
+
+
+# CA-110
+def test_arranque_carga_el_fichero(ruta_json):
+    ruta_json.write_text(json.dumps(BASE), encoding="utf-8")
+    with TestClient(app) as cliente:
+        respuesta = cliente.get("/empleados/1")
+        assert respuesta.status_code == 200
+        assert respuesta.json() == BASE["empleados"][0]
+
+
+def identificadores_log(caplog):
+    formato = logging.Formatter()
+    textos = [formato.format(r) for r in caplog.records if r.levelno == logging.ERROR]
+    return textos, [i for t in textos for i in re.findall(r"id_error=([0-9a-f]{32})(?![0-9a-f])", t)]
+
+
+# CA-111
+def test_log_del_500_con_id_error(client, monkeypatch, caplog):
+    monkeypatch.setattr(os, "replace", fallo_oserror)
+    with caplog.at_level(logging.ERROR):
+        respuesta = client.post("/empleados", json=datos_empleado())
+    assert respuesta.status_code == 500
+    textos, ids = identificadores_log(caplog)
+    assert len(ids) == 1
+    assert any("id_error=" in t and "disco lleno" in t for t in textos)
+    assert ids[0] not in respuesta.text
+    assert all(ids[0] not in valor for valor in respuesta.headers.values())
+
+
+# CA-112
+def test_log_del_500_ids_distintos(client, monkeypatch, caplog):
+    monkeypatch.setattr(os, "replace", fallo_oserror)
+    with caplog.at_level(logging.ERROR):
+        primera = client.post("/empleados", json=datos_empleado())
+        segunda = client.post("/empleados", json=datos_empleado(email="luis@empresa.com"))
+    assert primera.status_code == 500
+    assert segunda.status_code == 500
+    _, ids = identificadores_log(caplog)
+    assert len(ids) == 2
+    assert ids[0] != ids[1]
+
+
+def con_nombre(valor):
+    def cambio(datos):
+        datos["empleados"][0]["nombre"] = valor
+
+    return cambio
+
+
+def con_email(valor):
+    def cambio(datos):
+        datos["empleados"][0]["email"] = valor
+
+    return cambio
+
+
+def con_emails_duplicados_por_espacios(datos):
+    datos["empleados"].append(empleado_extra(2, "  ana@empresa.com  "))
+    datos["siguiente_id_empleado"] = 3
+
+
+CASOS_CARGA_RECORTE_INVALIDA = [
+    pytest.param(con_nombre("   "), id="CA-113"),
+    pytest.param(con_nombre(" A "), id="CA-115"),
+    pytest.param(con_email("   "), id="CA-125"),
+    pytest.param(con_email("  no-es-un-email  "), id="CA-126"),
+    pytest.param(con_emails_duplicados_por_espacios, id="CA-127"),
+]
+
+
+# CA-113, CA-115, CA-125, CA-126, CA-127
+@pytest.mark.parametrize("cambio", CASOS_CARGA_RECORTE_INVALIDA)
+def test_carga_recorte_invalido_lanza_error_datos(client, ruta_json, cambio):
+    ruta_json.write_text(json.dumps(base_con(cambio)), encoding="utf-8")
+    anterior = ruta_json.read_bytes()
+    with pytest.raises(storage.ErrorDatos):
+        storage.recargar()
+    assert ruta_json.read_bytes() == anterior
+
+
+# CA-114
+def test_carga_nombre_con_espacios_se_recorta(client, ruta_json):
+    ruta_json.write_text(json.dumps(base_con(con_nombre("  Ana Ruiz  "))), encoding="utf-8")
+    anterior = ruta_json.read_bytes()
+    storage.recargar()
+    respuesta = client.get("/empleados/1")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["nombre"] == "Ana Ruiz"
+    assert ruta_json.read_bytes() == anterior
+
+
+# CA-124
+def test_carga_email_con_espacios_se_recorta(client, ruta_json):
+    ruta_json.write_text(json.dumps(base_con(con_email("  ana@empresa.com  "))), encoding="utf-8")
+    anterior = ruta_json.read_bytes()
+    storage.recargar()
+    respuesta = client.get("/empleados/1")
+    assert respuesta.status_code == 200
+    assert respuesta.json()["email"] == "ana@empresa.com"
+    assert ruta_json.read_bytes() == anterior
+
+
+# CA-116
+def test_alta_email_se_recorta(client):
+    respuesta = client.post("/empleados", json=datos_empleado(email="  ana@empresa.com  "))
+    assert respuesta.status_code == 201
+    assert respuesta.json()["email"] == "ana@empresa.com"
+    detalle = client.get("/empleados/1")
+    assert detalle.status_code == 200
+    assert detalle.json()["email"] == "ana@empresa.com"
+
+
+# CA-117, CA-118
+@pytest.mark.parametrize("email", ["   ", "  no-es-un-email  "], ids=["CA-117", "CA-118"])
+def test_alta_email_invalido_tras_recorte_422(client, email):
+    assert_422(client.post("/empleados", json=datos_empleado(email=email)))
+    assert client.get("/empleados").json() == []
+
+
+# CA-119
+def test_alta_email_duplicado_con_espacios_409(client):
+    crear_empleado(client)
+    respuesta = client.post("/empleados", json=datos_empleado(email="  ana@empresa.com  "))
+    assert respuesta.status_code == 409
+    assert respuesta.json() == ERROR_409
+
+
+# CA-120
+def test_actualizar_email_se_recorta(client):
+    crear_empleado(client)
+    cuerpo = datos_empleado(email="  ana.gil@empresa.com  ", activo=True)
+    respuesta = client.put("/empleados/1", json=cuerpo)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["email"] == "ana.gil@empresa.com"
+    detalle = client.get("/empleados/1")
+    assert detalle.status_code == 200
+    assert detalle.json()["email"] == "ana.gil@empresa.com"
+
+
+# CA-121
+def test_actualizar_email_solo_espacios_422_no_cambia(client):
+    original = crear_empleado(client)
+    cuerpo = datos_empleado(email="   ", activo=True)
+    assert_422(client.put("/empleados/1", json=cuerpo))
+    assert client.get("/empleados/1").json() == original
+
+
+# CA-122
+def test_actualizar_email_de_otro_con_espacios_409(client):
+    crear_empleado(client)
+    crear_empleado(client, email="luis@empresa.com")
+    cuerpo = datos_empleado(email="  ana@empresa.com  ", activo=True)
+    respuesta = client.put("/empleados/2", json=cuerpo)
+    assert respuesta.status_code == 409
+    assert respuesta.json() == ERROR_409
+
+
+# CA-123
+def test_actualizar_propio_email_con_espacios_200(client):
+    crear_empleado(client)
+    cuerpo = datos_empleado(nombre="Ana Gil", email="  ana@empresa.com  ", activo=True)
+    respuesta = client.put("/empleados/1", json=cuerpo)
+    assert respuesta.status_code == 200
+    assert respuesta.json()["email"] == "ana@empresa.com"
+    assert respuesta.json()["nombre"] == "Ana Gil"

@@ -1,26 +1,45 @@
+"""Carga y guardado de los datos en memoria contra empleados.json."""
+
 import copy
 import json
 import os
 import tempfile
 import threading
+from collections.abc import Callable
 from datetime import date
+from os import PathLike
+from typing import Any
+
+from app.models import Fichero
 
 bloqueo = threading.RLock()
 ruta_fichero = os.environ.get("EMPLEADOS_JSON", "empleados.json")
-empleados = json.loads("{}")
-contratos = json.loads("{}")
-emails = json.loads("{}")
-contadores = {"empleado": 1, "contrato": 1}
+Registro = dict[str, Any]
+Datos = tuple[dict[int, Registro], dict[int, Registro], dict[str, int], Registro]
+
+empleados: dict[int, Registro] = {}
+contratos: dict[int, Registro] = {}
+emails: dict[str, int] = {}
+contadores: dict[str, int] = {"empleado": 1, "contrato": 1}
 
 
-def configurar(ruta):
+class ErrorDatos(Exception):
+    """El fichero de datos es ilegible o inconsistente."""
+
+    pass
+
+
+def configurar(ruta: str | PathLike[str]) -> None:
+    """Carga los datos de la ruta indicada y la fija como fichero activo."""
     global ruta_fichero
     with bloqueo:
+        datos = cargar(str(ruta))
+        aplicar(datos)
         ruta_fichero = str(ruta)
-        recargar()
 
 
-def vaciar():
+def vaciar() -> None:
+    """Deja en blanco los datos en memoria y reinicia los contadores."""
     empleados.clear()
     contratos.clear()
     emails.clear()
@@ -28,54 +47,63 @@ def vaciar():
     contadores["contrato"] = 1
 
 
-def recargar():
+def cargar(ruta: str) -> Datos | None:
+    """Lee y valida el fichero; devuelve None si no existe."""
+    if not os.path.exists(ruta):
+        return None
+    try:
+        with open(ruta, encoding="utf-8") as fichero:
+            texto = fichero.read()
+        fichero_validado = Fichero.model_validate_json(texto)
+    except (OSError, ValueError) as error:
+        raise ErrorDatos(str(error)) from error
+    datos = fichero_validado.model_dump(mode="json")
+    nuevos_empleados: dict[int, Registro] = {}
+    nuevos_emails: dict[str, int] = {}
+    for empleado in datos["empleados"]:
+        email = empleado["email"].lower()
+        if empleado["id"] in nuevos_empleados or email in nuevos_emails:
+            raise ErrorDatos("empleado duplicado")
+        nuevos_empleados[empleado["id"]] = empleado
+        nuevos_emails[email] = empleado["id"]
+    nuevos_contratos: dict[int, Registro] = {}
+    for contrato in datos["contratos"]:
+        if contrato["id_contrato"] in nuevos_contratos:
+            raise ErrorDatos("contrato duplicado")
+        if contrato["id_empleado"] not in nuevos_empleados:
+            raise ErrorDatos("empleado inexistente")
+        nuevos_contratos[contrato["id_contrato"]] = contrato
+    if datos["siguiente_id_empleado"] <= max(nuevos_empleados, default=0):
+        raise ErrorDatos("contador de empleados invalido")
+    if datos["siguiente_id_contrato"] <= max(nuevos_contratos, default=0):
+        raise ErrorDatos("contador de contratos invalido")
+    return nuevos_empleados, nuevos_contratos, nuevos_emails, datos
+
+
+def aplicar(datos: Datos | None) -> None:
+    """Sustituye los datos en memoria por los ya validados."""
+    if datos is None:
+        vaciar()
+        return
+    nuevos_empleados, nuevos_contratos, nuevos_emails, crudos = datos
+    empleados.clear()
+    empleados.update(nuevos_empleados)
+    contratos.clear()
+    contratos.update(nuevos_contratos)
+    emails.clear()
+    emails.update(nuevos_emails)
+    contadores["empleado"] = crudos["siguiente_id_empleado"]
+    contadores["contrato"] = crudos["siguiente_id_contrato"]
+
+
+def recargar() -> None:
+    """Vuelve a cargar los datos desde el fichero activo."""
     with bloqueo:
-        if not os.path.exists(ruta_fichero):
-            vaciar()
-            return
-        with open(ruta_fichero, encoding="utf-8") as fichero:
-            datos = json.load(fichero)
-        nuevos_empleados = {}
-        nuevos_contratos = {}
-        nuevos_emails = {}
-        for e in datos["empleados"]:
-            empleado = {
-                "id": int(e["id"]),
-                "nombre": str(e["nombre"]),
-                "email": str(e["email"]),
-                "cargo": str(e["cargo"]),
-                "activo": bool(e["activo"]),
-            }
-            nuevos_empleados[empleado["id"]] = empleado
-            nuevos_emails[empleado["email"].lower()] = empleado["id"]
-        for c in datos["contratos"]:
-            date.fromisoformat(c["fecha_inicio"])
-            if c["fecha_fin"] is not None:
-                date.fromisoformat(c["fecha_fin"])
-            contrato = {
-                "id_contrato": int(c["id_contrato"]),
-                "id_empleado": int(c["id_empleado"]),
-                "fecha_inicio": c["fecha_inicio"],
-                "fecha_fin": c["fecha_fin"],
-                "salario_anual": float(c["salario_anual"]),
-                "tipo": str(c["tipo"]),
-            }
-            nuevos_contratos[contrato["id_contrato"]] = contrato
-        siguiente_empleado = int(datos["siguiente_id_empleado"])
-        siguiente_contrato = int(datos["siguiente_id_contrato"])
-        if siguiente_empleado < 1 or siguiente_contrato < 1:
-            raise ValueError("contadores invalidos")
-        empleados.clear()
-        empleados.update(nuevos_empleados)
-        contratos.clear()
-        contratos.update(nuevos_contratos)
-        emails.clear()
-        emails.update(nuevos_emails)
-        contadores["empleado"] = siguiente_empleado
-        contadores["contrato"] = siguiente_contrato
+        aplicar(cargar(ruta_fichero))
 
 
-def guardar():
+def guardar() -> None:
+    """Guarda los datos de forma atomica en el fichero activo."""
     datos = {
         "empleados": list(empleados.values()),
         "contratos": list(contratos.values()),
@@ -87,6 +115,8 @@ def guardar():
     try:
         with os.fdopen(descriptor, "w", encoding="utf-8") as fichero:
             json.dump(datos, fichero, ensure_ascii=False)
+            fichero.flush()
+            os.fsync(fichero.fileno())
         os.replace(temporal, ruta_fichero)
     except BaseException:
         if os.path.exists(temporal):
@@ -94,7 +124,8 @@ def guardar():
         raise
 
 
-def escribir(operacion):
+def escribir(operacion: Callable[[], Any]) -> Any:
+    """Ejecuta una escritura y la guarda; si falla, restaura el estado previo."""
     with bloqueo:
         copia = (
             copy.deepcopy(empleados),
@@ -117,16 +148,19 @@ def escribir(operacion):
         return copy.deepcopy(resultado)
 
 
-def reset():
-    def operacion():
+def reset() -> None:
+    """Vacia todos los datos y persiste el resultado."""
+
+    def operacion() -> None:
         vaciar()
 
     escribir(operacion)
 
 
-def listar_empleados(cargo=None, activo=None):
+def listar_empleados(cargo: str | None = None, activo: bool | None = None) -> list[Registro]:
+    """Lista empleados ordenados por id, con filtros opcionales."""
     with bloqueo:
-        resultado = []
+        resultado: list[Registro] = []
         for id_empleado in sorted(empleados):
             empleado = empleados[id_empleado]
             if cargo is not None and empleado["cargo"] != cargo:
@@ -137,7 +171,8 @@ def listar_empleados(cargo=None, activo=None):
         return resultado
 
 
-def obtener_empleado(id_empleado):
+def obtener_empleado(id_empleado: int) -> Registro | None:
+    """Devuelve una copia del empleado o None si no existe."""
     with bloqueo:
         empleado = empleados.get(id_empleado)
         if empleado is None:
@@ -145,11 +180,13 @@ def obtener_empleado(id_empleado):
         return dict(empleado)
 
 
-def crear_empleado(nombre, email, cargo, activo):
-    def operacion():
+def crear_empleado(nombre: str, email: str, cargo: str, activo: bool) -> Registro | None:
+    """Crea un empleado; devuelve None si el email ya existe."""
+
+    def operacion() -> Registro | None:
         if email.lower() in emails:
             return None
-        empleado = {
+        empleado: Registro = {
             "id": contadores["empleado"],
             "nombre": nombre,
             "email": email,
@@ -164,8 +201,12 @@ def crear_empleado(nombre, email, cargo, activo):
     return _escribir_si_cambia(operacion)
 
 
-def actualizar_empleado(id_empleado, nombre, email, cargo, activo):
-    def operacion():
+def actualizar_empleado(
+    id_empleado: int, nombre: str, email: str, cargo: str, activo: bool
+) -> Registro | str:
+    """Actualiza un empleado; devuelve "no_existe" o "duplicado" si se rechaza."""
+
+    def operacion() -> Registro | str:
         empleado = empleados.get(id_empleado)
         if empleado is None:
             return "no_existe"
@@ -180,8 +221,10 @@ def actualizar_empleado(id_empleado, nombre, email, cargo, activo):
     return _escribir_si_cambia(operacion)
 
 
-def baja_empleado(id_empleado):
-    def operacion():
+def baja_empleado(id_empleado: int) -> Registro | None:
+    """Marca el empleado como inactivo; devuelve None si no existe."""
+
+    def operacion() -> Registro | None:
         empleado = empleados.get(id_empleado)
         if empleado is None:
             return None
@@ -191,11 +234,15 @@ def baja_empleado(id_empleado):
     return _escribir_si_cambia(operacion)
 
 
-def crear_contrato(id_empleado, fecha_inicio, fecha_fin, salario_anual, tipo):
-    def operacion():
+def crear_contrato(
+    id_empleado: int, fecha_inicio: str, fecha_fin: str | None, salario_anual: float, tipo: str
+) -> Registro | None:
+    """Crea un contrato; devuelve None si el empleado no existe."""
+
+    def operacion() -> Registro | None:
         if id_empleado not in empleados:
             return None
-        contrato = {
+        contrato: Registro = {
             "id_contrato": contadores["contrato"],
             "id_empleado": id_empleado,
             "fecha_inicio": fecha_inicio,
@@ -210,12 +257,13 @@ def crear_contrato(id_empleado, fecha_inicio, fecha_fin, salario_anual, tipo):
     return _escribir_si_cambia(operacion)
 
 
-def listar_contratos(id_empleado, vencidos=None):
+def listar_contratos(id_empleado: int, vencidos: bool | None = None) -> list[Registro] | None:
+    """Lista los contratos de un empleado; None si el empleado no existe."""
     with bloqueo:
         if id_empleado not in empleados:
             return None
         hoy = date.today().isoformat()
-        resultado = []
+        resultado: list[Registro] = []
         for id_contrato in sorted(contratos):
             contrato = contratos[id_contrato]
             if contrato["id_empleado"] != id_empleado:
@@ -228,12 +276,14 @@ def listar_contratos(id_empleado, vencidos=None):
 
 
 class Rechazo(Exception):
-    def __init__(self, valor):
+    """Aborta una escritura sin cambios llevando el valor de rechazo."""
+
+    def __init__(self, valor: str | None) -> None:
         self.valor = valor
 
 
-def _escribir_si_cambia(operacion):
-    def envuelta():
+def _escribir_si_cambia(operacion: Callable[[], Any]) -> Any:
+    def envuelta() -> Any:
         resultado = operacion()
         if resultado is None or isinstance(resultado, str):
             raise Rechazo(resultado)
@@ -244,5 +294,3 @@ def _escribir_si_cambia(operacion):
     except Rechazo as rechazo:
         return rechazo.valor
 
-
-recargar()

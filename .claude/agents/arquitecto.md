@@ -1,7 +1,7 @@
 ---
 name: arquitecto
 description: Analiza la petición del cliente en docs/peticion_cliente.md y produce la especificación técnica (docs/spec.md), la lista de tareas (docs/tareas.md), requirements.txt y un esqueleto vacío del proyecto. Úsalo como primer paso del flujo, antes de escribir tests o código.
-tools: Read, Write, Glob, Grep
+tools: Read, Write, Edit, Glob, Grep
 model: inherit
 skills:
   - spec-template
