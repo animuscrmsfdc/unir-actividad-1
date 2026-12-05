@@ -1,12 +1,12 @@
-# Histórico de desarrollo: API de empleados y contratos laborales
+# 📘 Histórico de desarrollo: API de empleados y contratos laborales
 
 **Fecha de inicio:** 2026-12-03
 **Última actualización:** 2026-12-05
-**Estado final:** Completado (127/127 tests en verde, `mypy app` sin errores)
+**Estado final:** ✅ Completado (127/127 tests en verde, sin warnings, `mypy app` sin errores)
 
 ---
 
-## Resumen ejecutivo
+## 📋 Resumen ejecutivo
 
 API REST con FastAPI de un directorio de empleados y los contratos laborales asociados, con persistencia en `empleados.json`. Desarrollada con SDD (Spec-Driven Development) y un equipo de subagentes, con validación humana entre cada paso:
 
@@ -14,16 +14,17 @@ API REST con FastAPI de un directorio de empleados y los contratos laborales aso
 arquitecto -> tester -> desarrollador -> qa-tester -> /refactor
 ```
 
-El trabajo tuvo dos ciclos completos:
+El trabajo tuvo tres ciclos:
 
 1. **Ciclo inicial (spec v1.0 a v1.3):** API completa con 74 criterios de aceptación, más el CA-75 de rollback. Commit `6dcc0d9`.
-2. **Ciclo de endurecimiento (spec v1.4 a v1.4.3):** cambios surgidos de los hallazgos del qa-tester. Rama `fix/qa-carga-y-guardado`.
+2. **Ciclo de endurecimiento (spec v1.4 a v1.4.3):** cambios surgidos de los hallazgos del qa-tester. PR #1, rama `fix/qa-carga-y-guardado`.
+3. **Ciclo de mantenimiento:** eliminación del warning de `httpx` (PR #2) e ignorado de `empleados.json` (PR #3).
 
 **Resultado:** 127 criterios de aceptación (CA-01 a CA-127) verificados por 127 tests y 18 tareas (T-01 a T-18).
 
 ---
 
-## Entrada del cliente
+## 📥 Entrada del cliente
 
 - **Documento:** `docs/peticion_cliente.md` (actividad 1 del módulo 2, caso práctico individual). Nadie lo modifica.
 - **Requisitos:**
@@ -47,7 +48,7 @@ El trabajo tuvo dos ciclos completos:
 
 ---
 
-## Ciclo 1: API completa (spec v1.0 a v1.3)
+## 🏗️ Ciclo 1: API completa (spec v1.0 a v1.3)
 
 | Versión | Fecha | Cambio |
 | --- | --- | --- |
@@ -56,35 +57,35 @@ El trabajo tuvo dos ciclos completos:
 | 1.2 | 2026-12-04 | Nuevo CA-75 que verifica RN-17; la excepción simulada pasa a ser `OSError` |
 | 1.3 | 2026-12-04 | Aclaraciones de redacción: el 500 solo por fallo interno inesperado y papel de la memoria como copia de trabajo |
 
-**Resultado:** 75 tests en verde y mypy sin errores. Este ciclo lo recoge el commit `6dcc0d9`.
+**Resultado:** ✅ 75 tests en verde y mypy sin errores. Este ciclo lo recoge el commit `6dcc0d9`.
 
 ---
 
-## Ciclo 2: endurecimiento del almacenamiento (spec v1.4 a v1.4.3)
+## 🔒 Ciclo 2: endurecimiento del almacenamiento (spec v1.4 a v1.4.3)
 
-### Origen
+### 🎯 Origen
 
 El informe del qa-tester sobre la app v1.3 detectó que `empleados.json` se leía al importar `app.storage` sin validarlo y que el guardado no forzaba la escritura a disco. El cambio de comportamiento entra siempre por la spec. Las decisiones están en [adr/0001](adr/0001-carga-validada-y-durabilidad-del-almacenamiento.md).
 
-### Secuencia
+### 🔄 Secuencia
 
 | Paso | Agente | Resultado |
 | --- | --- | --- |
-| 1 | arquitecto | Spec v1.4: CA-76 a CA-112, T-12 a T-16 |
-| 2 | tester | Fase roja: 36 fallan, 76 pasan. Detecta que CA-108 era incorrecto en la spec |
-| 3 | arquitecto | Spec v1.4.1: corrige el comando del subproceso de CA-108 y la redacción de `recargar` |
-| 4 | desarrollador | 112 passed, mypy sin errores |
-| 5 | qa-tester | OK con warnings. Hueco en RN-18: `nombre` de solo espacios pasaba la carga |
-| 6 | arquitecto | Spec v1.4.2: recorte de `nombre` en la carga (CA-113 a CA-115, T-17) |
-| 7 | arquitecto | Detiene el trabajo: la spec no recogía el recorte del `email` en la API. El humano aprueba formalizarlo |
-| 8 | arquitecto | Spec v1.4.3: recorte de `email` en API y carga (CA-116 a CA-127, T-17 ampliada y T-18) |
-| 9 | tester | 3 fallan (CA-113 a CA-115) y 124 pasan. CA-116 a CA-127 ya se cumplían en el código |
-| 10 | desarrollador | Validador `recortar_nombre` en `EmpleadoFichero`: 127 passed, mypy sin errores |
-| 11 | qa-tester | OK con warnings. Confirma que el recorte del `email` en la carga lo hace pydantic |
-| 12 | /refactor | Tipado completo, `Annotated`, `response_model` y docstrings: 127 passed, mypy sin errores |
-| 13 | qa-tester (fase refactor) | OK con warnings, sin cambios de comportamiento |
+| 1 | 📐 arquitecto | Spec v1.4: CA-76 a CA-112, T-12 a T-16 |
+| 2 | 🧪 tester | Fase roja: 36 fallan, 76 pasan. Detecta que CA-108 era incorrecto en la spec |
+| 3 | 📐 arquitecto | Spec v1.4.1: corrige el comando del subproceso de CA-108 y la redacción de `recargar` |
+| 4 | 💻 desarrollador | 112 passed, mypy sin errores |
+| 5 | 🔍 qa-tester | OK con warnings. Hueco en RN-18: `nombre` de solo espacios pasaba la carga |
+| 6 | 📐 arquitecto | Spec v1.4.2: recorte de `nombre` en la carga (CA-113 a CA-115, T-17) |
+| 7 | 📐 arquitecto | Detiene el trabajo: la spec no recogía el recorte del `email` en la API. El humano aprueba formalizarlo |
+| 8 | 📐 arquitecto | Spec v1.4.3: recorte de `email` en API y carga (CA-116 a CA-127, T-17 ampliada y T-18) |
+| 9 | 🧪 tester | 3 fallan (CA-113 a CA-115) y 124 pasan. CA-116 a CA-127 ya se cumplían en el código |
+| 10 | 💻 desarrollador | Validador `recortar_nombre` en `EmpleadoFichero`: 127 passed, mypy sin errores |
+| 11 | 🔍 qa-tester | OK con warnings. Confirma que el recorte del `email` en la carga lo hace pydantic |
+| 12 | ♻️ /refactor | Tipado completo, `Annotated`, `response_model` y docstrings: 127 passed, mypy sin errores |
+| 13 | 🔍 qa-tester (fase refactor) | OK con warnings, sin cambios de comportamiento |
 
-### Decisiones de diseño (spec)
+### 🧭 Decisiones de diseño (spec)
 
 - **Carga validada (RN-18):** tipos estrictos, enums, ids y emails únicos, contratos con empleado existente, `siguiente_id_*` mayor que el id máximo y raíz con las 4 claves. Los fallos lanzan `app.storage.ErrorDatos` y no se sobrescribe el fichero.
 - **Durabilidad (RN-12):** `flush` y `os.fsync` antes de `os.replace`. Un fallo de `fsync` es un fallo de guardado: 500 genérico, rollback de memoria y temporal borrado.
@@ -93,34 +94,57 @@ El informe del qa-tester sobre la app v1.3 detectó que `empleados.json` se leí
 - **Log del 500 (RN-21):** `id_error=` más uuid4 hex, que no se devuelve al cliente.
 - **Recorte de espacios (RN-04, RN-05, RN-18):** `nombre` y `email` se recortan en la API y en la carga. La carga no reescribe el fichero.
 
-### Suposiciones que cambian el comportamiento de la v1.3
+### ⚠️ Suposiciones que cambian el comportamiento de la v1.3
 
 - Un `recargar` fallido conserva los datos anteriores (antes los descartaba).
 - Un fichero inválido hace fallar el arranque (antes se arrancaba con lo que hubiera).
 
 ---
 
-## Resultados finales
+## 🧹 Ciclo 3: mantenimiento tras el merge
+
+| PR | Rama | Cambio |
+| --- | --- | --- |
+| #1 | `fix/qa-carga-y-guardado` | Ciclo 2 completo (commit `8ebb8b4`) |
+| #2 | `fix/httpx2-testclient` | `httpx` pasa a `httpx2` en `requirements.txt` y en la tabla de dependencias de `AGENTS.md` (commit `ce86895`) |
+| #3 | `chore/gitignore-empleados-json` | `empleados.json` entra en `.gitignore` (commit `619e86e`) |
+
+### 🔧 Warning eliminado
+
+- **Aviso:** `StarletteDeprecationWarning: Using httpx with starlette.testclient is deprecated; install httpx2 instead`.
+- **Causa:** `starlette.testclient` (usado por `fastapi.testclient`) deprecó `httpx` y pide `httpx2`. No venía del código del proyecto sino de la dependencia declarada.
+- **Arreglo:** sustituir `httpx` por `httpx2` (PyPI, versión 2.18.0 al instalar). No hizo falta tocar código ni tests.
+- **Verificación:** tras reinstalar dependencias, 127 passed sin warnings y mypy sin errores.
+
+### 🗂️ `empleados.json` fuera del repositorio
+
+- Es el estado de ejecución de la API (lo creó una prueba manual con `curl`), no código.
+- Los tests no lo usan: `conftest.py` redirige el almacenamiento a un fichero temporal.
+- La app lo crea en la primera escritura (RN-10), así que no hace falta entregarlo. Conviene borrarlo antes de comprimir la entrega.
+
+---
+
+## 📊 Resultados finales
 
 ```text
-127 passed, 1 warning
+127 passed in 2.22s
 Success: no issues found in 7 source files
 ```
-
-El warning es una deprecación de `httpx` en `starlette.testclient`, ajena al código.
 
 | Métrica | Valor |
 | --- | --- |
 | Criterios de aceptación | 127 (CA-01 a CA-127) |
 | Tareas | 18 (T-01 a T-18) |
 | Tests | 127 |
+| Warnings de pytest | 0 |
 | Endpoints | 7 |
 | Versiones de la spec | 1.0, 1.1, 1.2, 1.3, 1.4, 1.4.1, 1.4.2, 1.4.3 |
 | Errores de mypy | 0 |
+| PRs mergeadas | 3 |
 
 ---
 
-## Estructura final del proyecto
+## 📁 Estructura final del proyecto
 
 ```text
 ├── AGENTS.md
@@ -148,7 +172,7 @@ El warning es una deprecación de `httpx` en `starlette.testclient`, ajena al c�
 
 ---
 
-## Warnings aceptados y propuestas futuras
+## 📝 Warnings aceptados y propuestas futuras
 
 - El recorte del `email` en la carga depende de un comportamiento documentado de pydantic y email-validator, y `requirements.txt` no fija versiones.
 - Con tabuladores o saltos de línea laterales en el `email`, la API lo acepta y la carga lo rechaza.
@@ -159,7 +183,7 @@ El warning es una deprecación de `httpx` en `starlette.testclient`, ajena al c�
 
 ---
 
-## Comandos
+## 🚀 Comandos
 
 ```bash
 .venv/bin/python -m pip install -r requirements.txt
