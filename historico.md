@@ -2,7 +2,7 @@
 
 **Fecha de inicio:** 2026-12-03
 **Última actualización:** 2026-12-05
-**Estado final:** ✅ Completado (127/127 tests en verde, sin warnings, `mypy app` sin errores)
+**Estado final:** ✅ Completado (135/135 tests en verde, sin warnings, `mypy app` sin errores)
 
 ---
 
@@ -14,13 +14,14 @@ API REST con FastAPI de un directorio de empleados y los contratos laborales aso
 arquitecto -> tester -> desarrollador -> qa-tester -> /refactor
 ```
 
-El trabajo tuvo tres ciclos:
+El trabajo tuvo cuatro ciclos:
 
 1. **Ciclo inicial (spec v1.0 a v1.3):** API completa con 74 criterios de aceptación, más el CA-75 de rollback. Commit `6dcc0d9`.
 2. **Ciclo de endurecimiento (spec v1.4 a v1.4.3):** cambios surgidos de los hallazgos del qa-tester. PR #1, rama `fix/qa-carga-y-guardado`.
 3. **Ciclo de mantenimiento:** eliminación del warning de `httpx` (PR #2) e ignorado de `empleados.json` (PR #3).
+4. **Ciclo de cobertura de enums:** tests que faltaban al comparar la petición del cliente con la suite. Rama `test/cobertura-enums`.
 
-**Resultado:** 127 criterios de aceptación (CA-01 a CA-127) verificados por 127 tests y 18 tareas (T-01 a T-18).
+**Resultado:** 127 criterios de aceptación (CA-01 a CA-127) verificados por 135 tests (8 casos añadidos en el ciclo 4 sin criterios nuevos) y 18 tareas (T-01 a T-18).
 
 ---
 
@@ -124,10 +125,25 @@ El informe del qa-tester sobre la app v1.3 detectó que `empleados.json` se leí
 
 ---
 
+## 🧪 Ciclo 4: cobertura de enums
+
+Al comparar `docs/peticion_cliente.md` con los 127 tests, todos los requisitos tenían prueba, pero tres valores de enum nunca se ejercitaban. La spec no cambia: son tests de comportamiento ya especificado (CA-01, CA-38 y CA-45).
+
+| Paso | Agente | Resultado |
+| --- | --- | --- |
+| 1 | 🧪 tester | 3 tests nuevos (8 casos con la parametrización): 135 passed. No toca `app/` ni `docs/` |
+
+- **Cargo (CA-01):** `test_alta_empleado_cada_cargo` da de alta un empleado con `desarrollador`, `analista`, `manager` y `soporte`. Antes `soporte` solo aparecía en un cuerpo de PUT.
+- **Tipo de contrato (CA-38):** `test_alta_contrato_cada_tipo` cubre `indefinido`, `temporal` y `practicas`. `practicas` no se probaba nunca.
+- **Tilde (CA-45):** `test_alta_contrato_tipo_practicas_con_tilde_422` fija que `prácticas` (como dice el PDF) devuelve 422, porque la spec acepta solo `practicas`.
+- **Sin criterios nuevos:** `tareas.md` sigue en 18 tareas y CA-01 a CA-127.
+
+---
+
 ## 📊 Resultados finales
 
 ```text
-127 passed in 2.22s
+135 passed in 2.52s
 Success: no issues found in 7 source files
 ```
 
@@ -135,7 +151,7 @@ Success: no issues found in 7 source files
 | --- | --- |
 | Criterios de aceptación | 127 (CA-01 a CA-127) |
 | Tareas | 18 (T-01 a T-18) |
-| Tests | 127 |
+| Tests | 135 |
 | Warnings de pytest | 0 |
 | Endpoints | 7 |
 | Versiones de la spec | 1.0, 1.1, 1.2, 1.3, 1.4, 1.4.1, 1.4.2, 1.4.3 |
