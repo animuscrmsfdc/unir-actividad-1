@@ -66,10 +66,12 @@ def test_alta_contrato_cada_tipo(client, tipo):
     assert respuesta.json()["tipo"] == tipo
 
 
-# CA-45
+# CA-128
 def test_alta_contrato_tipo_practicas_con_tilde_422(client):
     crear_empleado(client)
+    original = crear_contrato(client)
     assert_422(client.post("/empleados/1/contratos", json=datos_contrato(tipo="pr\u00e1cticas")))
+    assert client.get("/empleados/1/contratos").json() == [original]
 
 
 # CA-39

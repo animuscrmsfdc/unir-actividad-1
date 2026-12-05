@@ -1,6 +1,6 @@
 # SPEC — API de empleados y contratos laborales
 
-**Versión:** 1.4.3
+**Versión:** 1.4.4
 **Estado:** Borrador
 **Última actualización:** 2026-12-05
 
@@ -86,7 +86,7 @@ en ISO `AAAA-MM-DD`. Al cargarlo, el fichero se valida con las reglas de RN-18.
 Valores en minúsculas y sin tildes, tal como se envían y se devuelven.
 
 - `Cargo`: `desarrollador`, `analista`, `manager`, `soporte`.
-- `TipoContrato`: `indefinido`, `temporal`, `practicas` (el PDF dice "prácticas"; se envía `practicas`).
+- `TipoContrato`: `indefinido`, `temporal`, `practicas` (el PDF dice "prácticas"; se envía `practicas`). Decisión firme del humano: `practicas` es el único valor aceptado para ese tipo; la variante con tilde (`prácticas`) no se normaliza y se rechaza con 422 (CA-128).
 
 ## 5. Contrato de la API
 
@@ -252,6 +252,7 @@ Fechas de ejemplo: `2024-01-01`, `2024-12-31`. "Hoy" es la fecha del servidor. E
 | CA-49 | POST /empleados/{id}/contratos · RN-09 (suposicion) | el empleado 1 está inactivo | envío un contrato válido | 201 |
 | CA-50 | POST /empleados/{id}/contratos · RN-09 (suposicion) | el empleado 1 tiene un contrato de `2024-01-01` a `2024-12-31` | envío otro de `2024-06-01` a `2025-06-01` | 201 |
 | CA-51 | POST /empleados/{id}/contratos · RN-01 | existen los empleados 1 y 2, y el 1 tiene el contrato 1 | registro un contrato al empleado 2 | 201 con `id_contrato=2` e `id_empleado=2` |
+| CA-128 | POST /empleados/{id}/contratos · 4.3 | existen el empleado 1 y el contrato 1 de ese empleado | envío `POST /empleados/1/contratos` con `"tipo":"prácticas"` (con tilde) y el resto válido | 422 y no se crea ningún contrato (el empleado 1 sigue con un solo contrato) |
 
 ### Listado de contratos
 
@@ -423,6 +424,7 @@ Mismo fichero base **B** y mismo "cargo" que en la sección anterior de la carga
 | Log con id de correlación | ¿Qué formato de id se espera en el log del 500? | RN-21: `id_error=` + uuid4 hexadecimal de 32 caracteres, solo en el log. Formato elegido por arquitectura. CA-111 y CA-112 `(suposicion)`. |
 | Espacios laterales en la carga | ¿Un `nombre` del fichero con espacios laterales se rechaza o se acepta recortado? | RN-18: igual que la API (RN-05), se recorta antes de validar la longitud y se almacena recortado. Fichero no reescrito en la carga. CA-114 `(suposicion)`. |
 | Espacios laterales en el `email` | ¿Se recortan los espacios del `email` en la API y en la carga? | Decisión firme del humano (no suposición): RN-05 cubre `nombre` y `email` en la API y en la carga (RN-18); se recorta antes de validar formato y unicidad. Sustituye a la suposición anterior de que el `email` no se recortaba. CA-116…CA-127. |
+| Tipo de contrato "prácticas" | ¿Se acepta `prácticas` con tilde o solo `practicas`? | Decisión firme del humano (no suposición): solo `practicas`; la variante con tilde no se normaliza y se rechaza con 422. CA-128. |
 | Fichero ilegible | ¿Un fichero sin permisos de lectura o no UTF-8 es corrupto? | Sí, se trata como inválido (`ErrorDatos`, RN-15); sin CA propio. |
 
 ## 10. Historial de cambios
@@ -437,3 +439,4 @@ Mismo fichero base **B** y mismo "cargo" que en la sección anterior de la carga
 | 1.4.1 | 2026-12-05 | Corrección de CA-108 (hallazgo del tester): el comando `sys.executable -I -c "import app.main"` no puede importar `app` porque `-I` quita el directorio de trabajo de `sys.path`; el comando pasa a `-I -c "import sys; sys.path.insert(0, ''); import app.main"` (sección 8 alineada). Redacción de `recargar` en sección 8 coherente con RN-19 (sustituye datos solo si el fichero es válido). Subida de parche porque no cambia el comportamiento exigido a la app, solo la forma de verificarlo | CA-108 (solo comando) |
 | 1.4.2 | 2026-12-05 | Hallazgo del qa-tester sobre app v1.4.1: la carga de `empleados.json` no recortaba espacios en `nombre`, así que `"   "` pasaba la longitud mínima mientras la API lo rechaza. RN-18 fija que la carga aplica el recorte de RN-05 antes de validar y almacena el nombre recortado (suposicion); sección 9 con la duda | CA-113…CA-115 (nuevos) |
 | 1.4.3 | 2026-12-05 | Decisión del humano: la API y la carga tratan igual el `email`. RN-05 pasa a cubrir `nombre` y `email` (recorte de espacios laterales antes de validar formato, unicidad y guardar; 422 si solo espacios o formato inválido), la fila `email` de 4.2 y RN-04 lo reflejan, RN-18 aplica el mismo recorte y validación al `email` de la carga (almacenado recortado, fichero no reescrito) y se corrige la suposición de la sección 9. Formaliza en la spec un comportamiento que el código ya tenía en la API | CA-116…CA-127 (nuevos) |
+| 1.4.4 | 2026-12-05 | Decisión del humano: el único valor aceptado del tipo de contrato es `practicas`; `prácticas` con tilde no se normaliza y se rechaza con 422. Nota del enum (4.3) y sección 9 actualizadas (retoque posterior: la nota del enum ya no menciona "otras mayúsculas", que la petición no trata). Formaliza un comportamiento que el código ya tenía | CA-128 (nuevo) |

@@ -1,12 +1,12 @@
 # Tareas — API de empleados y contratos laborales
 
-Spec de referencia: `docs/spec.md` v1.4.3. Orden de implementación (T-18 es el cambio de la v1.4.3 para la API y T-17 se amplía con la carga del `email`; T-17 es además el cambio de la v1.4.2; T-12 a T-16 son los cambios de la v1.4, posteriores a T-01…T-11).
+Spec de referencia: `docs/spec.md` v1.4.4. Orden de implementación (T-18 es el cambio de la v1.4.3 para la API y T-17 se amplía con la carga del `email`; T-17 es además el cambio de la v1.4.2; T-12 a T-16 son los cambios de la v1.4, posteriores a T-01…T-11).
 
 ## T-01 — Modelos y enumerados
 - **Qué** — Definir `Cargo`, `TipoContrato` y los modelos de entrada y salida con sus validaciones y rechazo de campos desconocidos.
 - **Ficheros** — `app/models.py`
-- **Criterios** — CA-03, CA-04, CA-05, CA-06, CA-07, CA-09, CA-14, CA-15, CA-32, CA-41, CA-42, CA-43, CA-44, CA-45, CA-46, CA-47
-- **Hecho cuando** — Los modelos aceptan y rechazan exactamente los casos de esos CA (verificable vía endpoints en T-06 y T-10).
+- **Criterios** — CA-03, CA-04, CA-05, CA-06, CA-07, CA-09, CA-14, CA-15, CA-32, CA-41, CA-42, CA-43, CA-44, CA-45, CA-46, CA-47, CA-128
+- **Hecho cuando** — Los modelos aceptan y rechazan exactamente los casos de esos CA, incluido el rechazo de `prácticas` con tilde (solo `practicas` es válido) (verificable vía endpoints en T-06 y T-10).
 
 ## T-02 — Almacenamiento: carga y guardado atómico
 - **Qué** — Cargar `empleados.json` al iniciar, guardarlo con fichero temporal + `os.replace`, ruta configurable (`EMPLEADOS_JSON`, `configurar`), `recargar` y `reset`, y revertir la memoria si el guardado falla.
@@ -111,4 +111,4 @@ Spec de referencia: `docs/spec.md` v1.4.3. Orden de implementación (T-18 es el 
 - **Hecho cuando** — `POST`/`PUT` con `"  ana@empresa.com  "` devuelven el email recortado y un `GET` posterior también; `"   "` y `"  no-es-un-email  "` dan 422 sin cambiar datos; un email que solo difiere en espacios de otro empleado da 409; reenviar el propio email con espacios en `PUT` da 200.
 
 ## Cobertura
-CA-01 a CA-127 cubiertos. CA-113 a CA-115 y CA-124 a CA-127 T-17; CA-116 a CA-123 T-18. CA-76 a CA-112: 76-99 y 67 T-12; 100-103 T-14; 104-107 T-13; 108-110 T-15; 111-112 T-16. CA-01 a CA-75: 01-02 T-05; 03-07, 09 T-01; 08, 12 T-05; 10-11 T-04; 13 T-03; 14-15 T-01; 16-26 T-06 (y T-01 para 25-26 por tipado de ruta); 27-33 T-07 (32 T-01); 34-37 T-08; 38-40, 48-50 T-09; 41-47 T-01; 51 T-03; 52-59 T-10; 60 T-05; 61 T-07; 62 T-08; 63 T-09; 64, 66, 67, 70, 72, 73 T-02; 65, 68, 69, 71 T-03; 74 T-04 (manejo del 500) y T-02 (punto de fallo `os.replace`); 75 T-02 (rollback de memoria; el 500 depende de T-04 y el alta de T-05).
+CA-01 a CA-128 cubiertos. CA-128 T-01. CA-113 a CA-115 y CA-124 a CA-127 T-17; CA-116 a CA-123 T-18. CA-76 a CA-112: 76-99 y 67 T-12; 100-103 T-14; 104-107 T-13; 108-110 T-15; 111-112 T-16. CA-01 a CA-75: 01-02 T-05; 03-07, 09 T-01; 08, 12 T-05; 10-11 T-04; 13 T-03; 14-15 T-01; 16-26 T-06 (y T-01 para 25-26 por tipado de ruta); 27-33 T-07 (32 T-01); 34-37 T-08; 38-40, 48-50 T-09; 41-47 T-01; 51 T-03; 52-59 T-10; 60 T-05; 61 T-07; 62 T-08; 63 T-09; 64, 66, 67, 70, 72, 73 T-02; 65, 68, 69, 71 T-03; 74 T-04 (manejo del 500) y T-02 (punto de fallo `os.replace`); 75 T-02 (rollback de memoria; el 500 depende de T-04 y el alta de T-05).
