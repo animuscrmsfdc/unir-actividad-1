@@ -57,6 +57,21 @@ def test_alta_contrato_ok(client):
     }
 
 
+# CA-38
+@pytest.mark.parametrize("tipo", ["indefinido", "temporal", "practicas"])
+def test_alta_contrato_cada_tipo(client, tipo):
+    crear_empleado(client)
+    respuesta = client.post("/empleados/1/contratos", json=datos_contrato(tipo=tipo))
+    assert respuesta.status_code == 201
+    assert respuesta.json()["tipo"] == tipo
+
+
+# CA-45
+def test_alta_contrato_tipo_practicas_con_tilde_422(client):
+    crear_empleado(client)
+    assert_422(client.post("/empleados/1/contratos", json=datos_contrato(tipo="pr\u00e1cticas")))
+
+
 # CA-39
 def test_alta_contrato_sin_fecha_fin(client):
     crear_empleado(client)

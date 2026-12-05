@@ -57,6 +57,14 @@ def assert_422(respuesta):
 
 
 # CA-01
+@pytest.mark.parametrize("cargo", ["desarrollador", "analista", "manager", "soporte"])
+def test_alta_empleado_cada_cargo(client, cargo):
+    respuesta = client.post("/empleados", json=datos_empleado(cargo=cargo))
+    assert respuesta.status_code == 201
+    assert respuesta.json()["cargo"] == cargo
+
+
+# CA-01
 def test_alta_empleado_ok(client):
     respuesta = client.post("/empleados", json=datos_empleado())
     assert respuesta.status_code == 201
